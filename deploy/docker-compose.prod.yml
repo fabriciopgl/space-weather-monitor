@@ -1,0 +1,194 @@
+version: '3.8'
+
+# ===========================================
+# Space Weather Monitor - Production Deploy
+# ===========================================
+# Uso: cd deploy && docker-compose -f docker-compose.prod.yml up -d
+# Sobe: PostgreSQL + Redis + API + Frontend + 2x ngrok
+
+services:
+  # -------------------------------------------
+  # Database
+  # -------------------------------------------
+  postgres:
+    image: postgres:16-alpine
+    container_name: spacemonitor-postgres
+    restart: always
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-spacemonitor}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # -------------------------------------------
+  # Cache
+  # -------------------------------------------
+  redis:
+    image: redis:7-alpine
+    container_name: spacemonitor-redis
+    restart: always
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # -------------------------------------------
+  # Backend API
+  # -------------------------------------------
+  api:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    image: spacemonitor-api:latest
+    container_name: spacemonitor-api
+    restart: always
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Production
+      - ASPNETCORE_URLS=http://+:8080
+      - ConnectionStrings__DefaultConnection=Host=postgres;Database=${POSTGRES_DB:-spacemonitor};Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgres}
+      - ConnectionStrings__Redis=redis:6379
+      - Jwt__Secret=${JWT_SECRET:?JWT_SECRET is required}
+      - Jwt__Issuer=${JWT_ISSUER:-SpaceMonitor}
+      - Jwt__Audience=${JWT_AUDIENCE:-SpaceMonitorApp}
+      - Jwt__ExpirationMinutes=${JWT_EXPIRATION_MINUTES:-60}
+      - Cors__AllowedOrigins__0=${NGROK_URL:?NGROK_URL is required}
+      - Cors__AllowedOrigins__1=${FRONTEND_URL:-http://localhost:3000}
+      - ASPNETCORE_FORWARDEDHEADERS_ENABLED=true
+      - NasaApi__ApiKey=${NASA_API_KEY:-DEMO_KEY}
+      - RateLimiting__PermitLimit=${RATE_LIMIT:-50}
+      - RateLimiting__WindowSeconds=${RATE_LIMIT_WINDOW_SECONDS:-60}
+      - RateLimiting__AuthPermitLimit=${AUTH_RATE_LIMIT:-5}
+      - RateLimiting__AuthWindowSeconds=${AUTH_RATE_LIMIT_WINDOW_SECONDS:-60}
+      - Serilog__MinimumLevel__Default=Information
+      - Serilog__MinimumLevel__Override__Microsoft=Warning
+    expose:
+      - "8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8080/api/iss/position || exit 1"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "5"
+
+  # -------------------------------------------
+  # ngrok Tunnel (API - sem Basic Auth para permitir CORS)
+  # A API já tem JWT para autenticação
+  # -------------------------------------------
+  ngrok:
+    image: ngrok/ngrok:latest
+    container_name: spacemonitor-ngrok
+    restart: always
+    environment:
+      - NGROK_AUTHTOKEN=${NGROK_AUTHTOKEN:?NGROK_AUTHTOKEN is required}
+    command:
+      - "http"
+      - "http://api:8080"
+      - "--domain=${NGROK_DOMAIN:?NGROK_DOMAIN is required}"
+    ports:
+      - "4040:4040"
+    depends_on:
+      - api
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # -------------------------------------------
+  # Frontend
+  # -------------------------------------------
+  frontend:
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+      args:
+        - NEXT_PUBLIC_API_URL=${NGROK_URL:?NGROK_URL is required}
+    image: spacemonitor-frontend:latest
+    container_name: spacemonitor-frontend
+    restart: always
+    environment:
+      - NODE_ENV=production
+      - NEXT_PUBLIC_API_URL=${NGROK_URL}
+    expose:
+      - "3000"
+    depends_on:
+      - api
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:3000/ || exit 1"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # -------------------------------------------
+  # ngrok Tunnel - Frontend (conta separada)
+  # -------------------------------------------
+  ngrok-frontend:
+    image: ngrok/ngrok:latest
+    container_name: spacemonitor-ngrok-frontend
+    restart: always
+    environment:
+      - NGROK_AUTHTOKEN=${NGROK_FRONTEND_AUTHTOKEN:?NGROK_FRONTEND_AUTHTOKEN is required}
+    command:
+      - "http"
+      - "http://frontend:3000"
+      - "--domain=${NGROK_FRONTEND_DOMAIN:?NGROK_FRONTEND_DOMAIN is required}"
+    ports:
+      - "4041:4040"
+    depends_on:
+      - frontend
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local
+
+networks:
+  default:
+    name: spacemonitor-network

@@ -1,0 +1,48 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{184B1991-B188-4393-A2F1-E6C8EF5D56D3}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SpaceMonitor.Core", "src\SpaceMonitor.Core\SpaceMonitor.Core.csproj", "{53FBFC0E-DEF1-471A-9A82-8E6D57DA1703}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SpaceMonitor.Application", "src\SpaceMonitor.Application\SpaceMonitor.Application.csproj", "{664BED42-C187-4EB0-8837-61D9F60EED1F}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SpaceMonitor.Infrastructure", "src\SpaceMonitor.Infrastructure\SpaceMonitor.Infrastructure.csproj", "{98B9B95C-18BE-41EF-A69D-35DE1131E233}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SpaceMonitor.WebApi", "src\SpaceMonitor.WebApi\SpaceMonitor.WebApi.csproj", "{BA886A51-463D-4372-BC19-4B4E7499E340}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{53FBFC0E-DEF1-471A-9A82-8E6D57DA1703}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{53FBFC0E-DEF1-471A-9A82-8E6D57DA1703}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{53FBFC0E-DEF1-471A-9A82-8E6D57DA1703}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{53FBFC0E-DEF1-471A-9A82-8E6D57DA1703}.Release|Any CPU.Build.0 = Release|Any CPU
+		{664BED42-C187-4EB0-8837-61D9F60EED1F}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{664BED42-C187-4EB0-8837-61D9F60EED1F}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{664BED42-C187-4EB0-8837-61D9F60EED1F}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{664BED42-C187-4EB0-8837-61D9F60EED1F}.Release|Any CPU.Build.0 = Release|Any CPU
+		{98B9B95C-18BE-41EF-A69D-35DE1131E233}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{98B9B95C-18BE-41EF-A69D-35DE1131E233}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{98B9B95C-18BE-41EF-A69D-35DE1131E233}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{98B9B95C-18BE-41EF-A69D-35DE1131E233}.Release|Any CPU.Build.0 = Release|Any CPU
+		{BA886A51-463D-4372-BC19-4B4E7499E340}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{BA886A51-463D-4372-BC19-4B4E7499E340}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{BA886A51-463D-4372-BC19-4B4E7499E340}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{BA886A51-463D-4372-BC19-4B4E7499E340}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{53FBFC0E-DEF1-471A-9A82-8E6D57DA1703} = {184B1991-B188-4393-A2F1-E6C8EF5D56D3}
+		{664BED42-C187-4EB0-8837-61D9F60EED1F} = {184B1991-B188-4393-A2F1-E6C8EF5D56D3}
+		{98B9B95C-18BE-41EF-A69D-35DE1131E233} = {184B1991-B188-4393-A2F1-E6C8EF5D56D3}
+		{BA886A51-463D-4372-BC19-4B4E7499E340} = {184B1991-B188-4393-A2F1-E6C8EF5D56D3}
+	EndGlobalSection
+EndGlobal
