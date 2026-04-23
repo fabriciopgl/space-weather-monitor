@@ -210,7 +210,7 @@ export default function ProfilePage() {
           <Button
             onClick={() => setShowAddLocation(!showAddLocation)}
             size="sm"
-            variant={showAddLocation ? "outline" : "default"}
+            variant={showAddLocation ? "outline" : "primary"}
           >
             <Plus className="w-4 h-4 mr-2" />
             {showAddLocation ? "Cancelar" : "Adicionar"}
