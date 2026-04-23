@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using Serilog;
 using SpaceMonitor.Application.BackgroundJobs;
 using SpaceMonitor.Application.Common.Interfaces;
@@ -29,81 +30,125 @@ public class AsteroidSyncJob(IApplicationDbContext context, INasaNeoClient neoCl
 
         var asteroids = result.Value;
         var now = dateTimeProvider.UtcNow;
-        var newCount = 0;
-        var updatedCount = 0;
+        var totalNewCount = 0;
+        var totalUpdatedCount = 0;
 
-        foreach (var asteroidData in asteroids)
+        // Process in batches to reduce transaction size and concurrency conflicts
+        const int batchSize = 10;
+        var batches = asteroids.Chunk(batchSize);
+
+        foreach (var batch in batches)
         {
-            var existing = await context.Asteroids
-                .Include(a => a.CloseApproaches)
-                .FirstOrDefaultAsync(a => a.NeoReferenceId == asteroidData.NeoReferenceId, cancellationToken);
+            var newCount = 0;
+            var updatedCount = 0;
 
-            if (existing is null)
+            foreach (var asteroidData in batch)
             {
-                var asteroid = new Asteroid
+                try
                 {
-                    Id = Guid.NewGuid(),
-                    NeoReferenceId = asteroidData.NeoReferenceId,
-                    Name = asteroidData.Name,
-                    EstimatedDiameterMinKm = asteroidData.EstimatedDiameterMinKm,
-                    EstimatedDiameterMaxKm = asteroidData.EstimatedDiameterMaxKm,
-                    IsPotentiallyHazardous = asteroidData.IsPotentiallyHazardous,
-                    IsSentryObject = asteroidData.IsSentryObject,
-                    NasaJplUrl = asteroidData.NasaJplUrl,
-                    CreatedAt = now,
-                    CloseApproaches = [.. asteroidData.CloseApproaches.Select(ca => new CloseApproach
+                    var existing = await context.Asteroids
+                        .Include(a => a.CloseApproaches)
+                        .FirstOrDefaultAsync(a => a.NeoReferenceId == asteroidData.NeoReferenceId, cancellationToken);
+
+                    if (existing is null)
                     {
-                        Id = Guid.NewGuid(),
-                        CloseApproachDate = ca.CloseApproachDate,
-                        RelativeVelocityKmPerSecond = ca.RelativeVelocityKmPerSecond,
-                        RelativeVelocityKmPerHour = ca.RelativeVelocityKmPerHour,
-                        MissDistanceKm = ca.MissDistanceKm,
-                        MissDistanceLunar = ca.MissDistanceLunar,
-                        OrbitingBody = ca.OrbitingBody
-                    })]
-                };
-
-                context.Asteroids.Add(asteroid);
-                newCount++;
-            }
-            else
-            {
-                existing.Name = asteroidData.Name;
-                existing.EstimatedDiameterMinKm = asteroidData.EstimatedDiameterMinKm;
-                existing.EstimatedDiameterMaxKm = asteroidData.EstimatedDiameterMaxKm;
-                existing.IsPotentiallyHazardous = asteroidData.IsPotentiallyHazardous;
-                existing.IsSentryObject = asteroidData.IsSentryObject;
-                existing.NasaJplUrl = asteroidData.NasaJplUrl;
-                existing.UpdatedAt = now;
-
-                // Add new close approaches
-                foreach (var caData in asteroidData.CloseApproaches)
-                {
-                    var existingCa = existing.CloseApproaches
-                        .FirstOrDefault(ca => ca.CloseApproachDate == caData.CloseApproachDate);
-
-                    if (existingCa is null)
-                    {
-                        existing.CloseApproaches.Add(new CloseApproach
+                        var asteroid = new Asteroid
                         {
                             Id = Guid.NewGuid(),
-                            AsteroidId = existing.Id,
-                            CloseApproachDate = caData.CloseApproachDate,
-                            RelativeVelocityKmPerSecond = caData.RelativeVelocityKmPerSecond,
-                            RelativeVelocityKmPerHour = caData.RelativeVelocityKmPerHour,
-                            MissDistanceKm = caData.MissDistanceKm,
-                            MissDistanceLunar = caData.MissDistanceLunar,
-                            OrbitingBody = caData.OrbitingBody
-                        });
+                            NeoReferenceId = asteroidData.NeoReferenceId,
+                            Name = asteroidData.Name,
+                            EstimatedDiameterMinKm = asteroidData.EstimatedDiameterMinKm,
+                            EstimatedDiameterMaxKm = asteroidData.EstimatedDiameterMaxKm,
+                            IsPotentiallyHazardous = asteroidData.IsPotentiallyHazardous,
+                            IsSentryObject = asteroidData.IsSentryObject,
+                            NasaJplUrl = asteroidData.NasaJplUrl,
+                            CreatedAt = now,
+                            CloseApproaches = [.. asteroidData.CloseApproaches.Select(ca => new CloseApproach
+                            {
+                                Id = Guid.NewGuid(),
+                                CloseApproachDate = ca.CloseApproachDate,
+                                RelativeVelocityKmPerSecond = ca.RelativeVelocityKmPerSecond,
+                                RelativeVelocityKmPerHour = ca.RelativeVelocityKmPerHour,
+                                MissDistanceKm = ca.MissDistanceKm,
+                                MissDistanceLunar = ca.MissDistanceLunar,
+                                OrbitingBody = ca.OrbitingBody
+                            })]
+                        };
+
+                        context.Asteroids.Add(asteroid);
+                        newCount++;
+                    }
+                    else
+                    {
+                        existing.Name = asteroidData.Name;
+                        existing.EstimatedDiameterMinKm = asteroidData.EstimatedDiameterMinKm;
+                        existing.EstimatedDiameterMaxKm = asteroidData.EstimatedDiameterMaxKm;
+                        existing.IsPotentiallyHazardous = asteroidData.IsPotentiallyHazardous;
+                        existing.IsSentryObject = asteroidData.IsSentryObject;
+                        existing.NasaJplUrl = asteroidData.NasaJplUrl;
+                        existing.UpdatedAt = now;
+
+                        // Add new close approaches
+                        foreach (var caData in asteroidData.CloseApproaches)
+                        {
+                            var existingCa = existing.CloseApproaches
+                                .FirstOrDefault(ca => ca.CloseApproachDate == caData.CloseApproachDate);
+
+                            if (existingCa is null)
+                            {
+                                existing.CloseApproaches.Add(new CloseApproach
+                                {
+                                    Id = Guid.NewGuid(),
+                                    AsteroidId = existing.Id,
+                                    CloseApproachDate = caData.CloseApproachDate,
+                                    RelativeVelocityKmPerSecond = caData.RelativeVelocityKmPerSecond,
+                                    RelativeVelocityKmPerHour = caData.RelativeVelocityKmPerHour,
+                                    MissDistanceKm = caData.MissDistanceKm,
+                                    MissDistanceLunar = caData.MissDistanceLunar,
+                                    OrbitingBody = caData.OrbitingBody
+                                });
+                            }
+                        }
+
+                        updatedCount++;
                     }
                 }
+                catch (Exception ex)
+                {
+                    _logger.Warning(ex, "Error processing asteroid {NeoReferenceId}, skipping", asteroidData.NeoReferenceId);
+                    continue;
+                }
+            }
 
-                updatedCount++;
+            // Save batch
+            try
+            {
+                await context.SaveChangesAsync(cancellationToken);
+                totalNewCount += newCount;
+                totalUpdatedCount += updatedCount;
+                _logger.Debug("Batch saved. New: {NewCount}, Updated: {UpdatedCount}", newCount, updatedCount);
+            }
+            catch (DbUpdateConcurrencyException ex)
+            {
+                _logger.Warning(ex, "Concurrency conflict while saving asteroid batch. This is expected when multiple instances are running. Discarding batch changes.");
+
+                // Clear the change tracker to prevent the exception from propagating
+                context.ChangeTracker.Clear();
+            }
+            catch (DbUpdateException ex) when (IsUniqueViolation(ex))
+            {
+                _logger.Warning(ex, "Unique constraint violation while saving asteroid batch. Data may have been inserted by another instance. Discarding batch changes.");
+
+                // Clear the change tracker to prevent the exception from propagating
+                context.ChangeTracker.Clear();
             }
         }
 
-        await context.SaveChangesAsync(cancellationToken);
+        _logger.Information("Asteroid sync completed. New: {NewCount}, Updated: {UpdatedCount}", totalNewCount, totalUpdatedCount);
+    }
 
-        _logger.Information("Asteroid sync completed. New: {NewCount}, Updated: {UpdatedCount}", newCount, updatedCount);
+    private static bool IsUniqueViolation(DbUpdateException ex)
+    {
+        return ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation };
     }
 }

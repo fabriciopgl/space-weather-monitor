@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using Serilog;
 using SpaceMonitor.Application.BackgroundJobs;
 using SpaceMonitor.Application.Common.Interfaces;
@@ -65,9 +66,19 @@ public class SolarEventSyncJob(IApplicationDbContext context, INasaDonkiClient d
             newCount++;
         }
 
-        await context.SaveChangesAsync(cancellationToken);
-
-        _logger.Information("Solar flare sync completed. New: {NewCount}", newCount);
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+            _logger.Information("Solar flare sync completed. New: {NewCount}", newCount);
+        }
+        catch (DbUpdateConcurrencyException ex)
+        {
+            _logger.Warning(ex, "Concurrency conflict while saving solar flares. This is expected when multiple instances are running. New: {NewCount}", newCount);
+        }
+        catch (DbUpdateException ex) when (IsUniqueViolation(ex))
+        {
+            _logger.Warning(ex, "Unique constraint violation while saving solar flares. Data may have been inserted by another instance. New: {NewCount}", newCount);
+        }
     }
 
     private async Task SyncCMEsAsync(DateOnly startDate, DateOnly endDate, CancellationToken cancellationToken)
@@ -111,8 +122,23 @@ public class SolarEventSyncJob(IApplicationDbContext context, INasaDonkiClient d
             newCount++;
         }
 
-        await context.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+            _logger.Information("CME sync completed. New: {NewCount}", newCount);
+        }
+        catch (DbUpdateConcurrencyException ex)
+        {
+            _logger.Warning(ex, "Concurrency conflict while saving CMEs. This is expected when multiple instances are running. New: {NewCount}", newCount);
+        }
+        catch (DbUpdateException ex) when (IsUniqueViolation(ex))
+        {
+            _logger.Warning(ex, "Unique constraint violation while saving CMEs. Data may have been inserted by another instance. New: {NewCount}", newCount);
+        }
+    }
 
-        _logger.Information("CME sync completed. New: {NewCount}", newCount);
+    private static bool IsUniqueViolation(DbUpdateException ex)
+    {
+        return ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation };
     }
 }
