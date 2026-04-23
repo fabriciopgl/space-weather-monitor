@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using SpaceMonitor.Application.Features.AstronomyGallery.Domain;
 using SpaceMonitor.Application.Features.AsteroidWatch.Domain;
 using SpaceMonitor.Application.Features.SpaceWeather.Domain;
@@ -15,6 +16,8 @@ public interface IApplicationDbContext
     DbSet<CoronalMassEjection> CoronalMassEjections { get; }
     DbSet<User> Users { get; }
     DbSet<SavedLocation> SavedLocations { get; }
+
+    ChangeTracker ChangeTracker { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

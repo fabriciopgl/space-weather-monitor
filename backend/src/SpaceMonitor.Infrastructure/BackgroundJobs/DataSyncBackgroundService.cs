@@ -49,9 +49,32 @@ public class DataSyncBackgroundService(IServiceScopeFactory scopeFactory, IOptio
 
     private async Task RunAllSyncsAsync(CancellationToken cancellationToken)
     {
-        await SyncApodAsync(cancellationToken);
-        await SyncAsteroidsAsync(cancellationToken);
-        await SyncSolarEventsAsync(cancellationToken);
+        try
+        {
+            await SyncApodAsync(cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.Error(ex, "Error syncing APOD on startup");
+        }
+
+        try
+        {
+            await SyncAsteroidsAsync(cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.Error(ex, "Error syncing asteroids on startup");
+        }
+
+        try
+        {
+            await SyncSolarEventsAsync(cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.Error(ex, "Error syncing solar events on startup");
+        }
     }
 
     private async Task SyncApodAsync(CancellationToken cancellationToken)
